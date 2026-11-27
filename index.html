@@ -46,58 +46,49 @@
     <button class="btn-back" onclick="mostrarPantalla('pantalla1')">Volver al Menú</button>
   </div>
 
-  <script>
-    const FIREBASE_URL = "https://monitoreo-dallas-s71200-default-rtdb.firebaseio.com";
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-    function mostrarPantalla(id) {
+    const firebaseConfig = {
+      databaseURL: "https://monitoreo-dallas-s71200-default-rtdb.firebaseio.com"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    window.mostrarPantalla = function(id) {
       document.querySelectorAll('.pantalla').forEach(p => p.classList.remove('activa'));
       document.getElementById(id).classList.add('activa');
-    }
+    };
 
-    async function cambiarModo(modo) {
-      await fetch(`${FIREBASE_URL}/control/modo.json`, {
-        method: 'PUT',
-        body: JSON.stringify(modo)
-      });
+    window.cambiarModo = async function(modo) {
+      await set(ref(db, 'control/modo'), modo);
       mostrarPantalla(modo === 'AUTO' ? 'pantalla2' : 'pantalla3');
-    }
+    };
 
-    async function controlarRele(estado) {
-      await fetch(`${FIREBASE_URL}/control/releManual.json`, {
-        method: 'PUT',
-        body: JSON.stringify(estado)
+    window.controlarRele = async function(estado) {
+      await set(ref(db, 'control/releManual'), estado);
+    };
+
+    // Escuchar cambios en tiempo real desde Firebase
+    onValue(ref(db, '/'), (snapshot) => {
+      const data = snapshot.val();
+      if (!data) return;
+
+      const temp = data.sensores?.tempPromedio ?? "--";
+      document.getElementById('temp-auto').innerText = `${temp} °C`;
+
+      const releEncendido = data.estado?.releActual ?? false;
+      const textoRele = releEncendido ? "RELÉ: ENCENDIDO" : "RELÉ: APAGADO";
+      const claseRele = releEncendido ? "estado-rele rele-on" : "estado-rele rele-off";
+
+      ['rele-auto', 'rele-manual'].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerText = textoRele;
+        el.className = claseRele;
       });
-      actualizarDatos();
-    }
-
-    async function actualizarDatos() {
-      try {
-        const res = await fetch(`${FIREBASE_URL}.json`);
-        const data = await res.json();
-        if (!data) return;
-
-        // Actualizar temperatura
-        const temp = data.sensores?.tempPromedio ?? "--";
-        document.getElementById('temp-auto').innerText = `${temp} °C`;
-
-        // Actualizar visualizadores del relé
-        const releEncendido = data.estado?.releActual ?? false;
-        const textoRele = releEncendido ? "RELÉ: ENCENDIDO" : "RELÉ: APAGADO";
-        const claseRele = releEncendido ? "estado-rele rele-on" : "estado-rele rele-off";
-
-        ['rele-auto', 'rele-manual'].forEach(id => {
-          const el = document.getElementById(id);
-          el.innerText = textoRele;
-          el.className = claseRele;
-        });
-      } catch (e) {
-        console.error("Error leyendo datos:", e);
-      }
-    }
-
-    // Consultar estado cada 2 segundos
-    setInterval(actualizarDatos, 2000);
-    actualizarDatos();
+    });
   </script>
 </body>
 </html>
